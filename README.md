@@ -1,7 +1,5 @@
 <h1 align="center">✨ CodeRound ✨</h1>
 
-![Demo App](/frontend/public/screenshot-for-readme.png)
-
 ✨ Highlights:
 
 - 🧑‍💻 VSCode-Powered Code Editor
