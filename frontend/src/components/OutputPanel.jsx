@@ -1,14 +1,16 @@
+import { Terminal } from "lucide-react";
+
 function OutputPanel({ output }) {
   return (
     <div className="h-full bg-base-100 flex flex-col">
-      <div className="px-4 py-2 bg-base-200 border-b border-base-300 font-semibold text-sm">
-        Output
+      <div className="pane-title px-4 py-3 border-b border-base-300">
+        <Terminal size={15} /> Output
       </div>
-      <div className="flex-1 overflow-auto p-4">
+      <div className="flex-1 overflow-auto p-4" aria-live="polite">
         {output === null ? (
           <p className="text-base-content/50 text-sm">Click "Run Code" to see the output here...</p>
         ) : output.success ? (
-          <pre className="text-sm font-mono text-success whitespace-pre-wrap">{output.output}</pre>
+          <pre className="text-sm font-mono text-success whitespace-pre-wrap">{output.output || "No output"}</pre>
         ) : (
           <div>
             {output.output && (

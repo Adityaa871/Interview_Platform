@@ -20,6 +20,11 @@ export const sessionApi = {
     return response.data;
   },
 
+  getRecordings: async (id) => {
+    const response = await axiosInstance.get(`/sessions/${id}/recordings`);
+    return response.data.recordings;
+  },
+
   joinSession: async (id) => {
     const response = await axiosInstance.post(`/sessions/${id}/join`);
     return response.data;

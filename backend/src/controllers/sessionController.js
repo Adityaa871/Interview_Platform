@@ -3,24 +3,26 @@ import Session from "../models/Session.js";
 
 export async function createSession(req, res) {
   try {
-    const { problem, difficulty } = req.body;
+    const { problem, difficulty } = req.body ?? {};
     const userId = req.user._id;
     const clerkId = req.user.clerkId;
 
-    if (!problem || !difficulty) {
-      return res.status(400).json({ message: "Problem and difficulty are required" });
+    if (typeof problem !== "string" || !problem.trim() || !["easy", "medium", "hard"].includes(difficulty)) {
+      return res.status(400).json({ message: "A problem and a valid difficulty are required." });
     }
 
     // generate a unique call id for stream video
     const callId = `session_${Date.now()}_${Math.random().toString(36).substring(7)}`;
 
     // create session in db
-    const session = await Session.create({ problem, difficulty, host: userId, callId });
+    const session = new Session({ problem, difficulty, host: userId, callId });
+    await session.validate();
 
     // create stream video call
     await streamClient.video.call("default", callId).getOrCreate({
       data: {
         created_by_id: clerkId,
+        settings_override: { limits: { max_participants: 2 }, recording: { mode: "available", quality: "720p" } },
         custom: { problem, difficulty, sessionId: session._id.toString() },
       },
     });
@@ -32,7 +34,13 @@ export async function createSession(req, res) {
       members: [clerkId],
     });
 
-    await channel.create();
+    try {
+      await channel.create();
+      await session.save();
+    } catch (error) {
+      await Promise.allSettled([channel.delete(), streamClient.video.call("default", callId).delete({ hard: true })]);
+      throw error;
+    }
 
     res.status(201).json({ session });
   } catch (error) {
@@ -110,19 +118,38 @@ export async function joinSession(req, res) {
       return res.status(400).json({ message: "Host cannot join their own session as participant" });
     }
 
-    // check if session is already full - has a participant
-    if (session.participant) return res.status(409).json({ message: "Session is full" });
+    const reserved = await Session.findOneAndUpdate(
+      { _id: id, status: "active", participant: null },
+      { $set: { participant: userId } },
+      { new: true }
+    );
+    if (!reserved) {
+      const current = await Session.findById(id);
+      if (current?.status === "active" && current.participant?.equals(userId)) {
+        return res.json({ session: current });
+      }
+      return res.status(409).json({ message: "This room is full or has ended." });
+    }
 
-    session.participant = userId;
-    await session.save();
-
-    const channel = chatClient.channel("messaging", session.callId);
-    await channel.addMembers([clerkId]);
-
-    res.status(200).json({ session });
+    try {
+      const channel = chatClient.channel("messaging", reserved.callId);
+      await channel.addMembers([clerkId]);
+    } catch (error) {
+      await Session.updateOne({ _id: id, status: "active", participant: userId }, { $set: { participant: null } });
+      throw error;
+    }
+    res.json({ session: reserved });
   } catch (error) {
     console.log("Error in joinSession controller:", error.message);
     res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
+async function ignoreMissing(operation) {
+  try {
+    await operation();
+  } catch (error) {
+    if (error.status !== 404 && error.statusCode !== 404 && error.response?.status !== 404) throw error;
   }
 }
 
@@ -145,13 +172,13 @@ export async function endSession(req, res) {
       return res.status(400).json({ message: "Session is already completed" });
     }
 
-    // delete stream video call
+    // Keep the ended call so its recordings remain available to both members.
     const call = streamClient.video.call("default", session.callId);
-    await call.delete({ hard: true });
+    await ignoreMissing(() => call.end());
 
     // delete stream chat channel
     const channel = chatClient.channel("messaging", session.callId);
-    await channel.delete();
+    await ignoreMissing(() => channel.delete());
 
     session.status = "completed";
     await session.save();
@@ -160,5 +187,25 @@ export async function endSession(req, res) {
   } catch (error) {
     console.log("Error in endSession controller:", error.message);
     res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
+export async function getSessionRecordings(req, res) {
+  const userId = req.user._id;
+  try {
+    const session = await Session.findOne({
+      _id: req.params.id, status: "completed",
+      $or: [{ host: userId }, { participant: userId }],
+    });
+    if (!session) return res.status(404).json({ message: "Session not found" });
+
+    let recordings = [];
+    await ignoreMissing(async () => {
+      ({ recordings } = await streamClient.video.call("default", session.callId).listRecordings());
+    });
+    return res.json({ recordings });
+  } catch (error) {
+    console.error("Could not list session recordings:", error.message);
+    return res.status(502).json({ message: "Could not load session recordings." });
   }
 }

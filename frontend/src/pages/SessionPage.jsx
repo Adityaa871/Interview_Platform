@@ -1,9 +1,11 @@
 import { useUser } from "@clerk/clerk-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useEndSession, useJoinSession, useSessionById } from "../hooks/useSessions";
 import { PROBLEMS } from "../data/problems";
 import { executeCode } from "../lib/piston";
+import { ArrowLeft } from "lucide-react";
+import useCompactLayout from "../hooks/useCompactLayout";
 import Navbar from "../components/Navbar";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { getDifficultyBadgeClass } from "../lib/utils";
@@ -11,20 +13,22 @@ import { Loader2Icon, LogOutIcon, PhoneOffIcon } from "lucide-react";
 import CodeEditorPanel from "../components/CodeEditorPanel";
 import OutputPanel from "../components/OutputPanel";
 
+import { useRoomCode } from "../hooks/useRoomCode";
 import useStreamClient from "../hooks/useStreamClient";
 import { StreamCall, StreamVideo } from "@stream-io/video-react-sdk";
 import VideoCallUI from "../components/VideoCallUI";
 
 function SessionPage() {
   const navigate = useNavigate();
+  const compact = useCompactLayout();
   const { id } = useParams();
   const { user } = useUser();
   const [output, setOutput] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
 
-  const { data: sessionData, isLoading: loadingSession, refetch } = useSessionById(id);
+  const { data: sessionData, isLoading: loadingSession, error: sessionError, refetch } = useSessionById(id);
 
-  const joinSessionMutation = useJoinSession();
+  const { mutate: joinSession } = useJoinSession();
   const endSessionMutation = useEndSession();
 
   const session = sessionData?.session;
@@ -44,17 +48,20 @@ function SessionPage() {
     : null;
 
   const [selectedLanguage, setSelectedLanguage] = useState("javascript");
-  const [code, setCode] = useState(problemData?.starterCode?.[selectedLanguage] || "");
+  const { code, changeCode, ready, error: editorError } = useRoomCode(
+    (isHost || isParticipant) && session?.status === "active" ? id : null,
+    selectedLanguage, problemData?.starterCode?.[selectedLanguage] || ""
+  );
 
   // auto-join session if user is not already a participant and not the host
   useEffect(() => {
-    if (!session || !user || loadingSession) return;
-    if (isHost || isParticipant) return;
-
-    joinSessionMutation.mutate(id, { onSuccess: refetch });
-
-    // remove the joinSessionMutation, refetch from dependencies to avoid infinite loop
-  }, [session, user, loadingSession, isHost, isParticipant, id]);
+    if (!user || loadingSession || session?.status !== "active" || isHost || isParticipant) return;
+    if (session.participant) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+    joinSession(id, { onSuccess: () => refetch(), onError: () => navigate("/dashboard") });
+  }, [session, user, loadingSession, isHost, isParticipant, id, joinSession, refetch, navigate]);
 
   // redirect the "participant" when session ends
   useEffect(() => {
@@ -63,19 +70,8 @@ function SessionPage() {
     if (session.status === "completed") navigate("/dashboard");
   }, [session, loadingSession, navigate]);
 
-  // update code when problem loads or changes
-  useEffect(() => {
-    if (problemData?.starterCode?.[selectedLanguage]) {
-      setCode(problemData.starterCode[selectedLanguage]);
-    }
-  }, [problemData, selectedLanguage]);
-
   const handleLanguageChange = (e) => {
-    const newLang = e.target.value;
-    setSelectedLanguage(newLang);
-    // use problem-specific starter code
-    const starterCode = problemData?.starterCode?.[newLang] || "";
-    setCode(starterCode);
+    setSelectedLanguage(e.target.value);
     setOutput(null);
   };
 
@@ -95,23 +91,41 @@ function SessionPage() {
     }
   };
 
+  if (sessionError && !session) return (
+    <div className="p-8" role="alert">
+      <p>{sessionError.response?.data?.message || "Could not load the interview room."}</p>
+      <button className="btn mt-4" onClick={() => navigate("/dashboard")}>Back to dashboard</button>
+    </div>
+  );
+
   return (
-    <div className="h-screen bg-base-100 flex flex-col">
+    <div className="workbench interview">
       <Navbar />
 
-      <div className="flex-1">
-        <PanelGroup direction="horizontal">
+      <div className="workbench-bar">
+        <Link to="/dashboard"><ArrowLeft size={15} /> Workspace</Link>
+        <span className="workbench-label">Live interview</span>
+        {compact && (
+          <nav className="workbench-jump" aria-label="Jump to panel">
+            <a href="#workspace-problem">Problem</a>
+            <a href="#workspace-editor">Editor</a>
+            <a href="#workspace-call">Call</a>
+          </nav>
+        )}
+      </div>
+      <div className="workbench-frame">
+        <PanelGroup className="panel-deck" direction={compact ? "vertical" : "horizontal"}>
           {/* LEFT PANEL - CODE EDITOR & PROBLEM DETAILS */}
           <Panel defaultSize={50} minSize={30}>
             <PanelGroup direction="vertical">
               {/* PROBLEM DSC PANEL */}
-              <Panel defaultSize={50} minSize={20}>
+              <Panel id="workspace-problem" defaultSize={50} minSize={20}>
                 <div className="h-full overflow-y-auto bg-base-200">
                   {/* HEADER SECTION */}
                   <div className="p-6 bg-base-100 border-b border-base-300">
-                    <div className="flex items-start justify-between mb-3">
+                    <div className="flex flex-wrap items-start justify-between mb-3 gap-3">
                       <div>
-                        <h1 className="text-3xl font-bold text-base-content">
+                        <h1 className="text-2xl font-semibold tracking-tight break-words text-base-content">
                           {session?.problem || "Loading..."}
                         </h1>
                         {problemData?.category && (
@@ -227,9 +241,9 @@ function SessionPage() {
                 </div>
               </Panel>
 
-              <PanelResizeHandle className="h-2 bg-base-300 hover:bg-primary transition-colors cursor-row-resize" />
+              <PanelResizeHandle className="pane-divider h-2" />
 
-              <Panel defaultSize={50} minSize={20}>
+              <Panel id="workspace-editor" defaultSize={50} minSize={20}>
                 <PanelGroup direction="vertical">
                   <Panel defaultSize={70} minSize={30}>
                     <CodeEditorPanel
@@ -237,12 +251,14 @@ function SessionPage() {
                       code={code}
                       isRunning={isRunning}
                       onLanguageChange={handleLanguageChange}
-                      onCodeChange={(value) => setCode(value)}
+                      onCodeChange={changeCode}
+                      readOnly={!ready}
+                      status={editorError || (!ready ? "Connecting editor..." : "")}
                       onRunCode={handleRunCode}
                     />
                   </Panel>
 
-                  <PanelResizeHandle className="h-2 bg-base-300 hover:bg-primary transition-colors cursor-row-resize" />
+                  <PanelResizeHandle className="pane-divider h-2" />
 
                   <Panel defaultSize={30} minSize={15}>
                     <OutputPanel output={output} />
@@ -252,10 +268,10 @@ function SessionPage() {
             </PanelGroup>
           </Panel>
 
-          <PanelResizeHandle className="w-2 bg-base-300 hover:bg-primary transition-colors cursor-col-resize" />
+          <PanelResizeHandle className={`pane-divider ${compact ? "h-2" : "w-2"}`} />
 
           {/* RIGHT PANEL - VIDEO CALLS & CHAT */}
-          <Panel defaultSize={50} minSize={30}>
+          <Panel id="workspace-call" defaultSize={50} minSize={30}>
             <div className="h-full bg-base-200 p-4 overflow-auto">
               {isInitializingCall ? (
                 <div className="h-full flex items-center justify-center">

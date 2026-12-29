@@ -19,7 +19,14 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
-        <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
+        <ClerkProvider publishableKey={PUBLISHABLE_KEY} appearance={{ variables: {
+          colorBackground: "#151414",
+          colorForeground: "#f3f0ec",
+          colorMutedForeground: "#aaa6a2",
+          colorPrimary: "#ff8969",
+          colorInput: "#22201f",
+          colorInputForeground: "#f3f0ec",
+        } }}>
           <App />
         </ClerkProvider>
       </QueryClientProvider>

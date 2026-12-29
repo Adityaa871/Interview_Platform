@@ -1,4 +1,4 @@
-<h1 align="center">✨ Full-Stack Interview Platform ✨</h1>
+<h1 align="center">✨ CodeRound ✨</h1>
 
 ![Demo App](/frontend/public/screenshot-for-readme.png)
 
@@ -77,3 +77,13 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## Run the local code runner
+
+With Docker Desktop running its Linux engine, run `.\setup-piston.ps1` in PowerShell from the project root. It starts Piston on loopback, installs the pinned JavaScript, Python and Java runtimes, and executes a sample in each. Runtime packages persist in a named Docker volume. The backend defaults to `http://127.0.0.1:2000/api/v2`. To use an authorized remote runner, configure `PISTON_API_URL` and the provider's full `PISTON_AUTHORIZATION` header value on the backend.
+
+## Sync users and interview rooms
+
+For local Inngest jobs, start the backend with `INNGEST_DEV=1` and point the Inngest Dev Server to `http://localhost:3000/api/inngest`. In deployment, connect Clerk's user creation and deletion webhooks to the Inngest environment synced with the backend. The API can also provision a missing authenticated user from Clerk on first use. Enable Chat and Video in the same Stream application. Recording requires the Stream recording entitlement and the call user's recording permissions.
+
+Both participants can edit the same room document. Each language has its own draft stored with the MongoDB session.

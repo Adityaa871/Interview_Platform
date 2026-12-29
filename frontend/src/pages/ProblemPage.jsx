@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { PROBLEMS } from "../data/problems";
+import { ArrowLeft } from "lucide-react";
+import useCompactLayout from "../hooks/useCompactLayout";
 import Navbar from "../components/Navbar";
 
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
@@ -15,6 +17,7 @@ import confetti from "canvas-confetti";
 function ProblemPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const compact = useCompactLayout();
 
   const [currentProblemId, setCurrentProblemId] = useState("two-sum");
   const [selectedLanguage, setSelectedLanguage] = useState("javascript");
@@ -78,7 +81,19 @@ function ProblemPage() {
     const normalizedActual = normalizeOutput(actualOutput);
     const normalizedExpected = normalizeOutput(expectedOutput);
 
-    return normalizedActual == normalizedExpected;
+    if (currentProblemId === "two-sum") {
+      const rows = normalizedActual.split("\n");
+      const expected = normalizedExpected.split("\n");
+      return rows.length === expected.length && rows.every((row, index) => {
+        try {
+          const pair = JSON.parse(row);
+          const target = JSON.parse(expected[index]);
+          return Array.isArray(pair) && pair.length === 2 &&
+            pair.every(Number.isInteger) && pair.sort((a, b) => a - b).join() === target.join();
+        } catch { return false; }
+      });
+    }
+    return normalizedActual === normalizedExpected;
   };
 
   const handleRunCode = async () => {
@@ -107,13 +122,23 @@ function ProblemPage() {
   };
 
   return (
-    <div className="h-screen bg-base-100 flex flex-col">
+    <div className="workbench">
       <Navbar />
 
-      <div className="flex-1">
-        <PanelGroup direction="horizontal">
+      <div className="workbench-bar">
+        <Link to="/problems"><ArrowLeft size={15} /> Problems</Link>
+        <span className="workbench-label">Practice editor</span>
+        {compact && (
+          <nav className="workbench-jump" aria-label="Jump to panel">
+            <a href="#workspace-problem">Problem</a>
+            <a href="#workspace-editor">Editor</a>
+          </nav>
+        )}
+      </div>
+      <div className="workbench-frame">
+        <PanelGroup className="panel-deck" direction={compact ? "vertical" : "horizontal"}>
           {/* left panel- problem desc */}
-          <Panel defaultSize={40} minSize={30}>
+          <Panel id="workspace-problem" defaultSize={40} minSize={30}>
             <ProblemDescription
               problem={currentProblem}
               currentProblemId={currentProblemId}
@@ -122,10 +147,10 @@ function ProblemPage() {
             />
           </Panel>
 
-          <PanelResizeHandle className="w-2 bg-base-300 hover:bg-primary transition-colors cursor-col-resize" />
+          <PanelResizeHandle className={`pane-divider ${compact ? "h-2" : "w-2"}`} />
 
           {/* right panel- code editor & output */}
-          <Panel defaultSize={60} minSize={30}>
+          <Panel id="workspace-editor" defaultSize={60} minSize={30}>
             <PanelGroup direction="vertical">
               {/* Top panel - Code editor */}
               <Panel defaultSize={70} minSize={30}>
@@ -139,7 +164,7 @@ function ProblemPage() {
                 />
               </Panel>
 
-              <PanelResizeHandle className="h-2 bg-base-300 hover:bg-primary transition-colors cursor-row-resize" />
+              <PanelResizeHandle className="pane-divider h-2" />
 
               {/* Bottom panel - Output Panel*/}
 

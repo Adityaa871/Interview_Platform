@@ -26,6 +26,8 @@ const sessionSchema = new mongoose.Schema(
       enum: ["active", "completed"],
       default: "active",
     },
+    // Only the editor endpoint reads the per-language Yjs snapshots.
+    editor: { type: Map, of: Buffer, select: false },
     // stream video call ID
     callId: {
       type: String,

@@ -45,6 +45,7 @@ function VideoCallUI({ chatClient, channel }) {
             <button
               onClick={() => setIsChatOpen(!isChatOpen)}
               className={`btn btn-sm gap-2 ${isChatOpen ? "btn-primary" : "btn-ghost"}`}
+              aria-expanded={isChatOpen}
               title={isChatOpen ? "Hide chat" : "Show chat"}
             >
               <MessageSquareIcon className="size-4" />
@@ -66,13 +67,13 @@ function VideoCallUI({ chatClient, channel }) {
 
       {chatClient && channel && (
         <div
-          className={`flex flex-col rounded-lg shadow overflow-hidden bg-[#272a30] transition-all duration-300 ease-in-out ${
-            isChatOpen ? "w-80 opacity-100" : "w-0 opacity-0"
+          className={`room-chat flex flex-col rounded-lg overflow-hidden bg-[#151414] transition-all duration-300 ease-in-out ${
+            isChatOpen ? "room-chat-open" : "w-0 opacity-0"
           }`}
         >
           {isChatOpen && (
             <>
-              <div className="bg-[#1c1e22] p-3 border-b border-[#3a3d44] flex items-center justify-between">
+              <div className="bg-[#191715] p-3 border-b border-[#332b26] flex items-center justify-between">
                 <h3 className="font-semibold text-white">Session Chat</h3>
                 <button
                   onClick={() => setIsChatOpen(false)}

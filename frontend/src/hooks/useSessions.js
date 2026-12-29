@@ -17,6 +17,7 @@ export const useActiveSessions = () => {
   const result = useQuery({
     queryKey: ["activeSessions"],
     queryFn: sessionApi.getActiveSessions,
+    refetchInterval: 5000,
   });
 
   return result;
@@ -26,6 +27,7 @@ export const useMyRecentSessions = () => {
   const result = useQuery({
     queryKey: ["myRecentSessions"],
     queryFn: sessionApi.getMyRecentSessions,
+    refetchInterval: 5000,
   });
 
   return result;

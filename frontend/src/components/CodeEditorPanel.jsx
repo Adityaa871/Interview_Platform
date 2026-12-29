@@ -1,5 +1,5 @@
 import Editor from "@monaco-editor/react";
-import { Loader2Icon, PlayIcon } from "lucide-react";
+import { Braces, Loader2Icon, PlayIcon } from "lucide-react";
 import { LANGUAGE_CONFIG } from "../data/problems";
 
 function CodeEditorPanel({
@@ -9,17 +9,15 @@ function CodeEditorPanel({
   onLanguageChange,
   onCodeChange,
   onRunCode,
+  readOnly = false,
+  status,
 }) {
   return (
-    <div className="h-full bg-base-300 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 bg-base-100 border-t border-base-300">
+    <div className="h-full bg-[#0e0e0e] flex flex-col">
+      <div className="editor-toolbar">
         <div className="flex items-center gap-3">
-          <img
-            src={LANGUAGE_CONFIG[selectedLanguage].icon}
-            alt={LANGUAGE_CONFIG[selectedLanguage].name}
-            className="size-6"
-          />
-          <select className="select select-sm" value={selectedLanguage} onChange={onLanguageChange}>
+          <span className="pane-title"><Braces size={16} /> Editor</span>
+          <select aria-label="Programming language" className="select select-sm" value={selectedLanguage} onChange={onLanguageChange} disabled={isRunning}>
             {Object.entries(LANGUAGE_CONFIG).map(([key, lang]) => (
               <option key={key} value={key}>
                 {lang.name}
@@ -28,7 +26,7 @@ function CodeEditorPanel({
           </select>
         </div>
 
-        <button className="btn btn-primary btn-sm gap-2" disabled={isRunning} onClick={onRunCode}>
+        <button className="btn btn-primary btn-sm gap-2" disabled={isRunning || readOnly} onClick={onRunCode}>
           {isRunning ? (
             <>
               <Loader2Icon className="size-4 animate-spin" />
@@ -41,20 +39,34 @@ function CodeEditorPanel({
             </>
           )}
         </button>
+        {status && <span role="status" className="text-xs">{status}</span>}
       </div>
 
-      <div className="flex-1">
+      <div className="flex-1 min-h-0">
         <Editor
           height={"100%"}
           language={LANGUAGE_CONFIG[selectedLanguage].monacoLang}
           value={code}
           onChange={onCodeChange}
-          theme="vs-dark"
+          theme="talent-black"
+          beforeMount={(monaco) => monaco.editor.defineTheme("talent-black", {
+            base: "vs-dark",
+            inherit: true,
+            rules: [],
+            colors: {
+              "editor.background": "#0e0e0e",
+              "editorLineNumber.foreground": "#88817c",
+              "editor.lineHighlightBackground": "#1b1817",
+              "editor.selectionBackground": "#614034",
+            },
+          })}
           options={{
+            readOnly,
             fontSize: 16,
             lineNumbers: "on",
             scrollBeyondLastLine: false,
             automaticLayout: true,
+            padding: { top: 14 },
             minimap: { enabled: false },
           }}
         />

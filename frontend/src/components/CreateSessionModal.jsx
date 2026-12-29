@@ -1,93 +1,43 @@
-import { Code2Icon, LoaderIcon, PlusIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ArrowRight, LoaderCircle, Video } from "lucide-react";
 import { PROBLEMS } from "../data/problems";
 
-function CreateSessionModal({
-  isOpen,
-  onClose,
-  roomConfig,
-  setRoomConfig,
-  onCreateRoom,
-  isCreating,
-}) {
-  const problems = Object.values(PROBLEMS);
+export default function CreateSessionModal({ isOpen, onClose, roomConfig, setRoomConfig, onCreateRoom, isCreating }) {
+  const dialog = useRef(null);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (isOpen && !dialog.current.open) dialog.current.showModal();
+    else if (!isOpen && dialog.current.open) dialog.current.close();
+  }, [isOpen]);
 
   return (
-    <div className="modal modal-open">
-      <div className="modal-box max-w-2xl">
-        <h3 className="font-bold text-2xl mb-6">Create New Session</h3>
-
-        <div className="space-y-8">
-          {/* PROBLEM SELECTION */}
-          <div className="space-y-2">
-            <label className="label">
-              <span className="label-text font-semibold">Select Problem</span>
-              <span className="label-text-alt text-error">*</span>
-            </label>
-
-            <select
-              className="select w-full"
-              value={roomConfig.problem}
-              onChange={(e) => {
-                const selectedProblem = problems.find((p) => p.title === e.target.value);
-                setRoomConfig({
-                  difficulty: selectedProblem.difficulty,
-                  problem: e.target.value,
-                });
-              }}
-            >
-              <option value="" disabled>
-                Choose a coding problem...
-              </option>
-
-              {problems.map((problem) => (
-                <option key={problem.id} value={problem.title}>
-                  {problem.title} ({problem.difficulty})
-                </option>
-              ))}
+    <dialog ref={dialog} className="modal" aria-labelledby="create-session-title" onCancel={e => {
+      e.preventDefault();
+      if (!isCreating) onClose();
+    }}>
+      <div className="modal-box max-w-lg border border-base-300">
+        <div className="feature-icon"><Video size={19} /></div>
+        <h2 id="create-session-title" className="text-2xl font-semibold tracking-tight mt-4">Create interview room</h2>
+        <p className="text-sm text-base-content/70 mt-1 mb-6">Choose a problem for a two-person interview.</p>
+        <form onSubmit={e => { e.preventDefault(); if (!isCreating) onCreateRoom(); }}>
+          <label className="text-sm block">
+            Coding problem
+            <select required disabled={isCreating} className="select w-full mt-2" value={roomConfig.problem} onChange={e => {
+              const problem = Object.values(PROBLEMS).find(item => item.title === e.target.value);
+              if (problem) setRoomConfig({ difficulty: problem.difficulty, problem: problem.title });
+            }}>
+              <option value="" disabled>Choose a problem</option>
+              {Object.values(PROBLEMS).map(problem => <option key={problem.id} value={problem.title}>{problem.title} ({problem.difficulty})</option>)}
             </select>
+          </label>
+          <div className="modal-action">
+            <button type="button" className="btn btn-outline" disabled={isCreating} onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={isCreating || !roomConfig.problem}>
+              {isCreating ? <><LoaderCircle className="animate-spin" size={16} /> Creating...</> : <>Create room <ArrowRight size={16} /></>}
+            </button>
           </div>
-
-          {/* ROOM SUMMARY */}
-          {roomConfig.problem && (
-            <div className="alert alert-success">
-              <Code2Icon className="size-5" />
-              <div>
-                <p className="font-semibold">Room Summary:</p>
-                <p>
-                  Problem: <span className="font-medium">{roomConfig.problem}</span>
-                </p>
-                <p>
-                  Max Participants: <span className="font-medium">2 (1-on-1 session)</span>
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="modal-action">
-          <button className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-
-          <button
-            className="btn btn-primary gap-2"
-            onClick={onCreateRoom}
-            disabled={isCreating || !roomConfig.problem}
-          >
-            {isCreating ? (
-              <LoaderIcon className="size-5 animate-spin" />
-            ) : (
-              <PlusIcon className="size-5" />
-            )}
-
-            {isCreating ? "Creating..." : "Create"}
-          </button>
-        </div>
+        </form>
       </div>
-      <div className="modal-backdrop" onClick={onClose}></div>
-    </div>
+    </dialog>
   );
 }
-export default CreateSessionModal;

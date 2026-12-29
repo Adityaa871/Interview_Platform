@@ -1,91 +1,56 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StreamChat } from "stream-chat";
 import toast from "react-hot-toast";
 import { initializeStreamClient, disconnectStreamClient } from "../lib/stream";
 import { sessionApi } from "../api/sessions";
 
 function useStreamClient(session, loadingSession, isHost, isParticipant) {
-  const [streamClient, setStreamClient] = useState(null);
-  const [call, setCall] = useState(null);
-  const [chatClient, setChatClient] = useState(null);
-  const [channel, setChannel] = useState(null);
-  const [isInitializingCall, setIsInitializingCall] = useState(true);
+  const callId = session?.status === "active" && (isHost || isParticipant) ? session.callId : null;
+  const [connection, setConnection] = useState(null);
+  const teardown = useRef(Promise.resolve());
 
   useEffect(() => {
-    let videoCall = null;
-    let chatClientInstance = null;
-
-    const initCall = async () => {
-      if (!session?.callId) return;
-      if (!isHost && !isParticipant) return;
-      if (session.status === "completed") return;
-
+    if (!callId || loadingSession) return;
+    let cancelled = false;
+    let call, chatClient, streamClient;
+    const previous = teardown.current;
+    const join = async () => {
+      await previous;
+      if (cancelled) return;
+      setConnection(null);
       try {
         const { token, userId, userName, userImage } = await sessionApi.getStreamToken();
-
-        const client = await initializeStreamClient(
-          {
-            id: userId,
-            name: userName,
-            image: userImage,
-          },
-          token
-        );
-
-        setStreamClient(client);
-
-        videoCall = client.call("default", session.callId);
-        await videoCall.join({ create: true });
-        setCall(videoCall);
-
-        const apiKey = import.meta.env.VITE_STREAM_API_KEY;
-        chatClientInstance = StreamChat.getInstance(apiKey);
-
-        await chatClientInstance.connectUser(
-          {
-            id: userId,
-            name: userName,
-            image: userImage,
-          },
-          token
-        );
-        setChatClient(chatClientInstance);
-
-        const chatChannel = chatClientInstance.channel("messaging", session.callId);
-        await chatChannel.watch();
-        setChannel(chatChannel);
+        if (cancelled) return;
+        const user = { id: userId, name: userName, image: userImage };
+        streamClient = await initializeStreamClient(user, token);
+        call = streamClient.call("default", callId);
+        await call.join();
+        if (cancelled) return;
+        chatClient = new StreamChat(import.meta.env.VITE_STREAM_API_KEY);
+        await chatClient.connectUser(user, token);
+        const channel = chatClient.channel("messaging", callId);
+        await channel.watch();
+        if (!cancelled) setConnection({ callId, streamClient, call, chatClient, channel });
       } catch (error) {
-        toast.error("Failed to join video call");
-        console.error("Error init call", error);
-      } finally {
-        setIsInitializingCall(false);
+        if (!cancelled) {
+          console.error("Room connection failed", error);
+          toast.error("Could not connect to the interview room");
+          setConnection({ callId });
+        }
       }
     };
-
-    if (session && !loadingSession) initCall();
-
-    // cleanup - performance reasons
+    const joining = join();
     return () => {
-      // iife
-      (async () => {
-        try {
-          if (videoCall) await videoCall.leave();
-          if (chatClientInstance) await chatClientInstance.disconnectUser();
-          await disconnectStreamClient();
-        } catch (error) {
-          console.error("Cleanup error:", error);
-        }
-      })();
+      cancelled = true;
+      teardown.current = joining.then(async () => {
+        await Promise.allSettled([call?.leave(), chatClient?.disconnectUser()]);
+        if (streamClient) await disconnectStreamClient(streamClient);
+      });
     };
-  }, [session, loadingSession, isHost, isParticipant]);
+  }, [callId, loadingSession]);
 
-  return {
-    streamClient,
-    call,
-    chatClient,
-    channel,
-    isInitializingCall,
-  };
+  const current = connection?.callId === callId ? connection : null;
+  return { ...current, isInitializingCall: loadingSession || Boolean(callId && !current) };
 }
 
 export default useStreamClient;
